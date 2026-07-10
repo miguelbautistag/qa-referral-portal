@@ -1,0 +1,45 @@
+name: Playwright E2E Integration Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-suite:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Code Repository
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js Environment
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: 'npm'
+
+    - name: Install Project Dependencies
+      run: npm ci
+
+    - name: Install Playwright Browsers
+      run: npx playwright install --with-deps chromium
+
+    - name: Start Application Server
+      run: |
+        npm start &
+        # Direct wait loop ensuring local port 3000 is listening before booting tests
+        npx wait-on http://localhost:3000 --timeout 30000
+
+    - name: Execute Full Test Engine
+      run: npm run test:all
+
+    - name: Archive Test Results Report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: playwright-execution-report
+        path: playwright-report/
+        retention-days: 14

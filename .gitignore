@@ -1,6 +1,11 @@
+# Dependencies
 node_modules/
-dist/
+
+# Playwright execution artifacts
 test-results/
 playwright-report/
 blob-report/
+playwright/.cache/
+
+# Local Environment secrets
 .env

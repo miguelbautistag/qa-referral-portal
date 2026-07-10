@@ -1,145 +1,114 @@
-# QA Automation Challenge — Referral Intake Portal
+# Engineering Notes — Referral Portal Automation
 
-Welcome! This is a small **Referral Intake Portal** used by case managers to register patient referrals for medical-legal evaluations. Your job is to test it.
+This document provides a brief overview of how to run the test suite, the main design decisions behind the framework, and what I would improve with additional time.
 
-The application contains intentional defects. Part of your job is to find and document them.
-
-**Objective:** We do not expect exhaustive coverage. We want to see how you prioritize, how you structure an automation framework, and how clearly you communicate defects.
+The goal of this project was not to automate every possible scenario, but to prioritize the application's highest-risk functionality while keeping the framework simple, maintainable, and aligned with Playwright best practices.
 
 ---
 
-## Ground rules
+# Running the Project
 
-- Write your tests in **TypeScript** using **[@playwright/test](https://playwright.dev/)** (for both API and UI tests). This is the stack we use daily.
-- **Do not modify the application code** (`src/`, `public/`). Treat it as the system under test. You may read it, but the specification below — not the code — is the source of truth. A mismatch between the two is a bug.
-- You may add any dev dependencies you need.
-- You may use any tools you normally would (including AI assistants), but you must be able to explain and defend every line of your submission in the follow-up interview.
-- **Your tests must never call third-party services.** The referral form's ZIP code lookup uses the public Zippopotam.us API (`https://api.zippopotam.us`). Our CI runners block outbound traffic to third parties, so any test that exercises that feature must mock the third-party API from the test — without modifying the app.
-- If a test fails because it exposes a real defect, do not weaken the assertion to make it pass. Annotate it (e.g. `test.fail()`) and reference the corresponding entry in your `BUGS.md`.
+## Install dependencies
 
-## Getting started
-
-Requires Node.js 20+.
+Requires **Node.js 20+**.
 
 ```bash
 npm install
+```
+
+## Start the application
+
+Run the application in a dedicated terminal.
+
+```bash
 npm start
 ```
 
-The app runs at [http://localhost:3000](http://localhost:3000).
+The application will be available at:
 
-- **Login credentials:** `admin` / `Pacific123!`
-- Data is stored in memory and resets to the 12 seeded referrals every time the server restarts.
-- The in-memory store simulates database latency, so responses are not instantaneous.
-
----
-
-## The specification (source of truth)
-
-### Authentication
-
-`POST /api/auth/login` — body `{ "username": string, "password": string }`. Returns `200 { "token": string }` on success, `401` on invalid credentials.
-
-All `/api/referrals` endpoints require an `Authorization: Bearer <token>` header; requests without a valid token receive `401`.
-
-### Referral object
-
-```json
-{
-  "id": 1,
-  "patientName": "Alice Johnson",
-  "email": "alice.johnson@example.com",
-  "dateOfInjury": "2026-01-14",
-  "status": "Pending",
-  "createdAt": "2026-01-15T09:12:00.000Z"
-}
+```
+http://localhost:3000
 ```
 
-`status` is one of `Pending`, `Approved`, `Closed`.
+## Run the test suite
 
-### Endpoints
+Open a second terminal and execute the desired suite.
 
-**`GET /api/referrals`**
-Returns `{ data, page, limit, total }`. Referrals are ordered by `id` ascending. Query parameters:
+Run all tests:
 
-- `status` — optional; filters by status, matched case-insensitively.
-- `page` — 1-based page number, default `1`.
-- `limit` — page size, default `5`, max `50`.
+```bash
+npm run test:all
+```
 
-`total` is the number of referrals matching the filter.
+Run only the API tests:
 
-**`GET /api/referrals/:id`**
-Returns the referral, or `404` if it doesn't exist.
+```bash
+npm run test:api
+```
 
-**`POST /api/referrals`**
-Creates a referral with status `Pending`; returns `201` with the created object. Fields:
+Run only the UI tests:
 
-- `patientName` — required, non-empty string.
-- `email` — required, valid email address.
-- `dateOfInjury` — required, format `YYYY-MM-DD`, a real calendar date no later than today.
+```bash
+npm run test:ui
+```
 
-A validation failure returns `400` with `{ "error": string }`. A referral with the same `email` (compared case-insensitively) and the same `dateOfInjury` as an existing referral is rejected with `409`.
+Generate and open the Playwright report:
 
-**`PUT /api/referrals/:id`**
-Updates `patientName`, `email`, and/or `status`. `status` must be one of the three valid values (`400` otherwise). Returns the updated referral, or `404` if it doesn't exist.
-
-**`DELETE /api/referrals/:id`**
-Deletes the referral and returns `204`, or `404` if it doesn't exist.
-
-### UI behavior ([http://localhost:3000](http://localhost:3000))
-
-1. Signing in with valid credentials shows the portal; invalid credentials show an error message.
-2. Submitting a valid referral shows a success notification and the new referral appears in the table.
-3. If a submission fails, an error message is shown.
-4. Entering a 5-digit ZIP code in the "Injury ZIP code" field displays the corresponding location as `City, ST` below the field (resolved via the Zippopotam.us service). If the ZIP code is not recognized by the service, the text `Unknown ZIP code` is displayed instead. The ZIP code is informational only and is not part of the referral object.
-5. The status filter dropdown filters the table; the table paginates 5 per page, starting at page 1.
-
-The UI exposes `data-testid` attributes on all interactive elements.
+```bash
+npx playwright show-report
+```
 
 ---
 
-## Your tasks
+# Key Design Decisions
 
-### 1. Test plan
+## Separate API and UI tests
 
-In `TESTPLAN.md`, list the scenarios you would cover for this application, ordered by priority. Mark which ones you will automate and briefly say why those.
+The test suite is organized into separate `api` and `ui` folders to keep responsibilities clear.
 
-### 2. API test suite
+- **API tests** validate business rules, request validation, response codes, and data persistence directly through the backend.
+- **UI tests** focus on the user experience by validating end-to-end workflows such as authentication, referral creation, form validation, and ZIP code lookup behavior.
 
-Using Playwright, automate the API scenarios you prioritized in your test plan.
-
-### 3. UI test suite
-
-Automate 2–3 UI scenarios of your choosing. At least one of them must cover the ZIP code location lookup — remember that your tests cannot reach the real third-party service.
-
-### 4. Bug reports
-
-For every defect you find, add an entry to `BUGS.md`: ID, title, steps to reproduce, expected vs. actual behavior, severity with justification, and evidence (response body, screenshot, or trace).
-
-### 5. CI
-
-Add a GitHub Actions workflow (`.github/workflows/tests.yml`) that installs dependencies, starts the app, runs your suite on push, and uploads the Playwright HTML report as an artifact.
+Keeping these concerns separate makes the suite easier to maintain and troubleshoot.
 
 ---
 
-## Deliverables
+## Reusable authenticated API client
 
-Your submission is a Git repository (link or zip) containing:
+Authentication is handled through a shared `ApiClient` helper instead of logging in before every API test.
 
-- `TESTPLAN.md`
-- Your Playwright test suite (`tests/` or similar)
-- `BUGS.md`
-- `.github/workflows/tests.yml`
-- A short `NOTES.md` (or README section): how to run your tests, key design decisions, and what you would do with more time
+The helper authenticates once, creates an authenticated `APIRequestContext`, and reuses it across the API suite. This reduces duplicated setup code and keeps execution fast.
 
-## How we evaluate
+---
 
-- Test planning and prioritization
-- API test quality
-- UI test quality
-- Framework and code design
-- Bug reporting
-- CI setup
-- Communication
+## Mocking third-party services
 
-Good luck — we're excited to see how you work!
+The challenge specifies that tests must not call external services.
+
+To comply with this requirement, the ZIP code lookup is mocked using Playwright's `page.route()` API, allowing the UI tests to validate both successful and unsuccessful lookup scenarios without relying on the public Zippopotam.us service.
+
+---
+
+## Handling known defects
+
+Three confirmed defects were identified during testing and documented in `BUGS.md`.
+
+Rather than weakening assertions to make the suite pass, the affected tests are marked with Playwright's `test.fail()` annotation, as suggested in the challenge instructions. This keeps the expected behavior documented while allowing the test suite to continue running until the defects are fixed.
+
+---
+
+# What I Would Improve With More Time
+
+If this framework were to continue beyond the scope of the challenge, I would focus on:
+
+- Expanding UI coverage to additional user workflows and edge cases.
+- Running the UI suite across Chromium, Firefox, and WebKit to increase cross-browser confidence.
+- Adding JSON schema validation for API responses.
+- Introducing test data builders and custom Playwright fixtures to reduce duplication.
+- Adding visual regression testing for key application screens.
+
+---
+
+# Final Notes
+
+I approached this challenge by focusing on the areas that provide the highest confidence with the least complexity. My priority was to build a clean and maintainable foundation, demonstrate clear separation between API and UI testing, and document any confirmed defects rather than working around them.
